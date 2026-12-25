@@ -2,57 +2,58 @@
 
 The single source for how the plugin looks and moves. The values live as class strings in `parts.tsx`
 (Tailwind finds classes by scanning source, so they stay literal); this file says what each one means.
-Validated by the user on the in-plugin preview, 2026-10-30; hierarchy pass (Inbox layout) validated the same day.
+First validated 2026-10-30. Reworked 2026-12-24 on the user's ask: livelier and clearer, like My PRs, without visual clutter.
 
 ## Visual thesis
 
-A calm, airy, rounded panel on bb's own neutrals and font, where colour appears only to carry meaning,
-once per dimension. The issue type keeps Jira's familiar hue in a rounded-square icon chip. The status
-category is a round progress-ring glyph and pill. Every priority has a colour: urgent ones as a tinted tag
-with 6px corners, the rest as coloured text. A group header takes a soft tint of what it groups. Shape keeps
-type and status apart where their hues are the same family. Chrome stays neutral: segmented controls, stat
-labels, avatars and the sign-in panel use bb's neutrals and only their small icons carry colour.
-bb's primary colour fills only Connect Jira (Create ticket is an outline button). Amber is for warnings, bb's destructive tone
-for errors. "Not plain" comes from rounding, the ring glyphs and motion, not from more colour.
+A calm, airy, rounded panel on bb's own neutrals and font. One picture leads each page: the status bar on the list,
+the track on a ticket. Everything else is words and space. Colour appears only to carry meaning, once per dimension:
+how far along a ticket is (its ring), what kind it is (its glyph), and a priority only when it is unusual. Chrome stays
+neutral; no box around something that space can set apart. bb's primary colour marks the open row and fills Connect
+Jira. Amber means stuck or a warning, bb's destructive tone an error.
 
-## Hierarchy thesis (Inbox)
+## How far along (`stageOf` in filters.ts, `STAGE` and `Ring` in parts.tsx)
 
-The title is the loudest thing on every row and everything else steps back in three tiers: (1) the ticket title;
-(2) one muted line, or aligned columns on a wide list, with key, parent, status, priority and age; (3) Open in Jira
-and the chevron, shown on hover or keyboard focus. Controls fit in two quiet rows: search beside the site name,
-Create ticket as an outline button, Disconnect muted; status chips are plain text until one is on, Type and Group by
-are menus, Clear filters appears only when something is on. No summary tiles and no tinted group bands: counts
-live in plain headings, stacked in workflow order (in progress, to do, done) so the page reads top to bottom.
-Colour and breathing room stay.
+Jira only says to do, in progress or done, and some workflows file "Ready for QA" under to do. So the status name
+decides, and the ring shows it: empty (to do), half (worked on), three quarters (review, QA, release), a pause in amber
+(blocked, on hold, waiting), a check (done). Lists read in that order of RANK: worked on, checked, stuck, to do, done.
+The words are always Jira's own; only the ring is ours.
 
-Rows, inbox style (`Row` in parts.tsx):
-- Wide list (`@container/list` 56rem or more): type glyph | key | title | parent | status | priority | age | actions,
-  in fixed columns so the eye runs down them. The parent column drops when no row in the group names a parent.
-- Narrow list (and beside an open ticket): title on its own (two lines at most), then one muted line that never wraps:
-  key, parent (truncates), status, priority, age.
-- Status: the ring and chevron alone where the heading already names the status (grouped by status); the full pill
-  otherwise. Always one click, or S.
-- Priority: highest and high as their tinted tag with the label; medium, low and lowest as the coloured glyph alone,
-  name on hover.
+## The list
+
+- Two quiet rows of controls: site, search, Create ticket and refresh; then Open / Done, Type, Clear filters (only when
+  something is on), Group by and the shortcuts. Disconnect is in the site menu, Collapse all in Group by.
+- **Status bar** (`StatusBar`): every status, each as wide as its share of the tickets. It is the status filter: click one
+  or more, the rest fade. It is 4px thin and 70% strong until you touch it.
+- **Row** (`Row`), the same at every width: the ring (click it to move the ticket) | the title in full, two lines at
+  most, over one muted line of type glyph, key and parent | an unusual priority and the age. The age gives way to Open
+  in Jira on hover or keyboard focus. The status is written out only where the heading does not name it.
+- Medium priority stays off the rows: it is the usual one, and a mark on every row says nothing. The ticket shows it.
 - Parent: a subtask names its task, a task its epic, an epic its initiative; on a board, the ancestor that put it there
-  ("via …"). The full chain stays in the ticket view.
-- Type: the coloured glyph, no chip background (chips stay in headings and the ticket view).
+  ("via …"). Its glyph is muted: the type colour belongs to the ticket.
+- Groups are plain headings over one surface (`ROWS`). Space parts the rows, not lines.
+
+## The ticket
+
+- A bar that stays in reach: Close, Up to its parent, Open in Jira, position, previous and next.
+- Lineage, title, and one sentence with its key, kind, project, who made it and when it last changed.
+- **Track**: to do, in progress, done, filled as far as the ticket got. The stop it is at is the status itself, and the
+  button that moves it. Status and priority are each shown once.
+- One row: assignee (a button), priority, labels.
+- Description, children, comments: a heading, a hairline and space, no cards. Text is 75 characters wide at most and
+  folds when long (420px, comments 260px). Children say "1 of 4 done" over one piece per child.
 
 ## Interaction thesis
 
-Quick and soft: two durations and one curve. Hovering a row fades in a faint tint and nudges its chevron
-2px right; the selected row gets a ring; the ticket pane enters with an 8px slide from the right and a fade;
-a status change pops the pill once; collapsing a group is instant, its chevron rotates; menus and the
-shortcut list enter with a fade and a 4px drop. Nothing moves on scroll.
+Quick and soft, and things move only when something really changed. Moving a ticket is the signature: its row travels to
+its new group, the status bar and the track fill to match; finishing one draws the check and a line through its title.
+When it ends up out of sight or leaves the list, a note at the bottom says so. A new list arrives row by row, once. The tab thumb slides to the tab you pick.
+Hovering a row tints it; hovering a ring grows it. Nothing moves on scroll, on typing or on a re-read.
 
-Forbidden: bounce or elastic springs, scroll reveals, parallax, zoom, animating height or any layout
-property, anything over 200ms, endless motion other than real loading.
+Forbidden: bounce or elastic springs, scroll reveals, parallax, glows, tinted headers, anything over 300ms, endless
+motion other than real loading.
 
-Reduced motion (`prefers-reduced-motion: reduce`): fades only, no slide, no pop, no nudge, no spin.
-
-Allowed patterns: monospace issue keys; progress-ring status glyphs; the
-one-time pop on a status change; the spinner and skeleton as real loading states; the 🎉 in the "nothing
-assigned" empty state.
+Reduced motion (`prefers-reduced-motion: reduce`): fades only; no slide, travel, pop, growth or spin.
 
 ## Tokens
 
@@ -60,14 +61,17 @@ assigned" empty state.
 `--background`, `--card`, `--border`, `--muted`, `--muted-foreground`, `--foreground`, `--primary`,
 `--ring`, `--destructive`, and the font. Dark mode follows the OS colour scheme, as bb compiles `dark:`.
 
-### Status category (`STATUS` in parts.tsx)
-| Category | Ring glyph | Pill |
+### How far along (`STAGE` in parts.tsx)
+| Stage | Ring | Pill |
 |---|---|---|
-| To do (`new`) | slate-500 / dark slate-400, empty ring | slate-500/15, slate-700 / dark slate-300 |
-| In progress (`indeterminate`) | sky-600 / dark sky-400, half ring | sky-500/15, sky-800 / dark sky-200 |
-| Done (`done`) | emerald-600 / dark emerald-400, filled with a check | emerald-500/15, emerald-800 / dark emerald-200 |
+| To do | slate-500 / dark slate-400, empty | slate-500/15, slate-700 / dark slate-300 |
+| Worked on | sky-600 / dark sky-400, half | sky-500/15, sky-800 / dark sky-200 |
+| Being checked | sky-600 / dark sky-400, three quarters | the same sky |
+| Stuck | amber-700 / dark amber-400, a pause | amber-500/15, amber-800 / dark amber-200 |
+| Done | emerald-700 / dark emerald-400, filled with a check | emerald-500/15, emerald-800 / dark emerald-200 |
 
 ### Issue type (`TYPES`): chip `X-500/15` with `X-700 / dark X-300`, glyph text `X-600 / dark X-400`
+(amber and green `X-700` in light, for contrast)
 Initiative amber (Star), Epic violet (Layers), Story green (AlignLeft), Task blue (Check), Bug red (Bug),
 Security rose (SecurityCheck), Subtask cyan (ChildThread). Boards are teal, like a type (Columns2).
 
@@ -75,47 +79,47 @@ Security rose (SecurityCheck), Subtask cyan (ChildThread). Boards are teal, like
 | Level | Look | Colour |
 |---|---|---|
 | Highest | tag, double chevron up | red-500/15, red-700 / dark red-300 |
-| High | tag, chevron up | orange-500/15, orange-800 / dark orange-300 |
-| Medium | text, equals | amber-700 / dark amber-400 |
+| High | text, chevron up | orange-800 / dark orange-400 |
+| Medium | text, equals; on the ticket only | muted |
 | Low | text, chevron down | sky-700 / dark sky-400 |
 | Lowest | text, double chevron down | slate-600 / dark slate-400 |
 
 ### Group headings
 Plain text (14px semibold, nested 13px medium), no band; the colour is the heading's glyph: status ring, initiative or
-epic chip, teal board icon. Rows of a group sit in one surface (`ROWS`: bg-card, hairline border, hairline dividers).
+epic chip, teal board icon. Rows of a group sit in one surface (`ROWS`: bg-card, hairline border, 6px inside).
 
 ### Contrast (measured on bb, both themes)
-Text pairs 4.5:1 or more, glyphs and chips 3:1 or more. Light-theme fixes applied: in-progress ring sky-600
-(was sky-500, 2.7:1), done ring emerald-600 (was 2.5:1), High tag text orange-800 (was 4.4:1).
+Text 4.5:1 or more, glyphs 3:1 or more. The chevrons between parents are decoration and lighter.
 
 ### Type
-bb's sans, no custom face (the panel lives inside bb). 20px semibold ticket titles (`text-xl`), 14px medium
-summaries (`text-sm font-medium`), 12px muted meta (`text-xs text-muted-foreground`), monospace only for
+bb's sans, no custom face (the panel lives inside bb). 20px semibold ticket titles (`text-xl`), 15px medium
+summaries, 12px muted meta (`text-xs text-muted-foreground`), monospace only for
 issue keys.
 
 ### Spacing (4px grid)
-Rows 10px tall padding by 16px wide; 8px from a heading to its rows; 16px between nested groups; 24px between
-groups and around the page.
+Rows 12px tall padding by 16px wide; 8px from a heading to its rows; 16px between nested groups; 24px between
+groups, around the page and around a ticket's sections.
 
 ### Shape and depth
-16px cards and row surfaces (`rounded-2xl`), 12px panels and menu items (`rounded-xl`), 8px icon chips (`rounded-lg`),
+16px row surfaces and menus (`rounded-2xl`), 12px rows and menu items (`rounded-xl`), 8px icon chips (`rounded-lg`),
 6px priority tags (`rounded-md`), round pills, chips and controls (`rounded-full`). Hairline borders
-(`border-border/60`). Flat surfaces; the selected row gets `bg-muted/60` and an inset `ring-1 ring-primary/40`;
+(`border-border/60`). Flat surfaces; the selected row gets `bg-muted/60` and a 3px primary bar on its left;
 menus `shadow-lg shadow-black/10`.
 
-### Motion (`ENTER`, `EASE` in parts.tsx)
+### Motion (`ENTER`, `EASE`, `arrive`, `useGlide` in parts.tsx)
 | Token | Value | Used for |
 |---|---|---|
-| fast | 120ms | hover tint, chevron nudge and rotation, segment background, chip state |
-| enter | 200ms | ticket pane, menus, shortcut list, status pop, content appearing |
+| fast | 120ms | hover tint, ring growth, chevrons, age to link, filter state |
+| enter | 200ms | ticket pane, menus, rows arriving, the selected row's bar, status pop |
+| travel | 300ms | a row to its new group, tab thumb, status bar, track, ring fill, the line through a finished title |
 | ease | `cubic-bezier(0.2, 0, 0, 1)` | everything |
+| arrive | 25ms per row, 250ms at most, a 4px rise | rows of a new list |
 | pane slide | 8px from the right (`slide-in-from-right-2`) | ticket pane |
-| menu drop | 4px (`slide-in-from-top-1`) | status menu, assignee picker, chip menus, shortcut list |
-| pop | scale 1 → 1.06 → 1 | status pill after a change |
+| menu drop | 4px (`slide-in-from-top-1`) | status menu, assignee picker, menus, shortcut list |
 
 ## Components
-Ring, PriorityMark / PriorityCue, TypeChip, Crumb / Lineage, NodeTitle, Seg (neutral segmented control),
-ChipFilter (quiet chips + menu), useMenu (Type, Group by and chip menus), Row (inbox ticket row), Section (plain
-collapsible heading), StatusPill + MenuPanel (status change, full or ring-only), Empty, Problem, Warning, Tiles
-(skeleton), Kbd. Every interactive one has hover, focus-visible ring, active and disabled states and a
+Ring, Avatar (neutral initials), PriorityMark / PriorityCue, TypeChip, Crumb / Lineage, NodeTitle, Seg (tabs with a
+sliding thumb), StatusBar, FilterMenu, useMenu (site, Type and Group by menus), Row, Section (plain collapsible heading),
+StatusPill + MenuPanel (status change; a pill, or the ring alone), Empty, Problem, Warning, Tiles (skeleton rows), Kbd;
+in detail.tsx Track, Pieces, Fold. Every interactive one has hover, focus-visible ring, active and disabled states and a
 pointer cursor.
