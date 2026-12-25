@@ -38,10 +38,16 @@ The words are always Jira's own; only the ring is ours.
 - A bar that stays in reach: Close, Up to its parent, Open in Jira, position, previous and next.
 - Lineage, title, and one sentence with its key, kind, project, who made it and when it last changed.
 - **Track**: to do, in progress, done, filled as far as the ticket got. The stop it is at is the status itself, and the
-  button that moves it. Status and priority are each shown once.
-- One row: assignee (a button), priority, labels.
-- Description, children, comments: a heading, a hairline and space, no cards. Text is 75 characters wide at most and
-  folds when long (420px, comments 260px). Children say "1 of 4 done" over one piece per child.
+  button that moves it, with one fact beside it: how long it has been there. Status and priority are each shown once.
+- One row: assignee (a button), priority, labels. Under it, only when there are any, the pull requests and tickets its
+  text mentions, as outlined chips: outlined opens something, filled (labels) does not.
+- Description, children, activity: a heading, a hairline and space, no cards. Text is 75 characters wide at most.
+- **Chapters**: a description of 1,500 characters or more with three headings of its own is a list of them, one line
+  each: the heading, then how its text starts. The first is open. An open one keeps its heading under the bar while you
+  read. "Open all" stays on through Previous and Next. Anything else folds when long (420px, comments 260px).
+- Children say "1 of 4 done" over one piece per child.
+- **Activity**: comments and status moves, oldest first. Moves with no comment between them are one muted line behind a
+  small neutral dot; no rings, the history doesn't say which stage an old status was.
 
 ## Interaction thesis
 
@@ -110,7 +116,7 @@ menus `shadow-lg shadow-black/10`.
 | Token | Value | Used for |
 |---|---|---|
 | fast | 120ms | hover tint, ring growth, chevrons, age to link, filter state |
-| enter | 200ms | ticket pane, menus, rows arriving, the selected row's bar, status pop |
+| enter | 200ms | ticket pane, a chapter's text, menus, rows arriving, the selected row's bar, status pop |
 | travel | 300ms | a row to its new group, tab thumb, status bar, track, ring fill, the line through a finished title |
 | ease | `cubic-bezier(0.2, 0, 0, 1)` | everything |
 | arrive | 25ms per row, 250ms at most, a 4px rise | rows of a new list |
@@ -121,5 +127,5 @@ menus `shadow-lg shadow-black/10`.
 Ring, Avatar (neutral initials), PriorityMark / PriorityCue, TypeChip, Crumb / Lineage, NodeTitle, Seg (tabs with a
 sliding thumb), StatusBar, FilterMenu, useMenu (site, Type and Group by menus), Row, Section (plain collapsible heading),
 StatusPill + MenuPanel (status change; a pill, or the ring alone), Empty, Problem, Warning, Tiles (skeleton rows), Kbd;
-in detail.tsx Track, Pieces, Fold. Every interactive one has hover, focus-visible ring, active and disabled states and a
+in detail.tsx Track, Pieces, Fold, Description (chapters), Mentioned, Activity, CopyKey. Every interactive one has hover, focus-visible ring, active and disabled states and a
 pointer cursor.

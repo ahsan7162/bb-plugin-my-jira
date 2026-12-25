@@ -24,10 +24,14 @@
 - **Side by side**: on a wide pane a ticket opens beside the list, each with
   its own scroll, with Previous / Next through the list and Up to its parent.
   On a narrow pane it gets its own page, and Back returns to the same spot.
-- The ticket: its lineage as links, a track from to do to done, people, dates,
-  priority, labels, description, comments, and its children (an initiative's
-  epics, an epic's issues, a task's subtasks) with how many are done. Long
-  text folds.
+- The ticket: its lineage as links, a track from to do to done with how long it
+  has been where it is, people, dates, priority, labels, and its children (an
+  initiative's epics, an epic's issues, a task's subtasks) with how many are
+  done.
+- A long description is a list of its own headings with a line of each. Open
+  the parts you need, or all of them.
+- Pull requests and other tickets mentioned in the text and comments sit at the
+  top, and comments and status moves read as one story.
 - Click the assignee to assign, reassign or unassign the ticket.
 - **Keyboard** (when the panel has focus): J/K or arrows to move, Enter to
   open, [ and ] for previous/next, U for the parent, S to change status,

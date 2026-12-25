@@ -44,9 +44,14 @@ in the browser; there is nothing to configure. See [Requirements](#requirements)
 - **Group by** status, initiative then epic, epic, or board. Board grouping finds which of your
   boards list each ticket; a ticket no board lists inherits its parent's board ("via …"). The same
   menu collapses or expands every group.
-- **Open a ticket beside the list.** Its lineage, how far it got, people, description, comments,
-  and its children with how many are done. Previous / Next through the list and Up to its parent.
-  Narrow panes give it its own page.
+- **Open a ticket beside the list.** Its lineage, how far it got and since when, people, and its
+  children with how many are done. Previous / Next through the list and Up to its parent. Narrow
+  panes give it its own page.
+- **Read long tickets in parts.** A long description becomes a list of its own headings with a line
+  of each; open the ones you need, or all of them.
+- **Find what a ticket talks about.** The pull requests and other tickets mentioned in its text and
+  comments sit at the top. The ticket's own key, under its title, copies itself when you click it.
+- **See what happened.** Comments and status moves in one story, oldest first.
 - **Change statuses in place.** Click a ring to see the moves your workflow allows. The ticket
   slides to its new group.
 - **Assign or reassign.** In an open ticket, click the assignee to search the people Jira lets you
@@ -85,7 +90,7 @@ npm test && npm run typecheck
 - `server.ts`: OAuth (`auth_start`, `/oauth/callback`, token refresh), site switching, and the
   RPCs for tickets, a ticket's detail, boards, status changes and assignment.
 - `jira.ts`: pure helpers that read Atlassian's replies; `filters.ts`: the list's rules (filters,
-  priorities, groupings). Both are covered by `jira.test.ts`.
+  priorities, groupings) and how a ticket's text and history are read. Both are covered by `jira.test.ts`.
 - `app.tsx` (the list), `detail.tsx` (one ticket), `parts.tsx` (shared pieces; the design system
   is in `MASTER.md`).
 - `repo.test.ts` keeps media and files over 1 MB out of every branch and tag, because bb clones
