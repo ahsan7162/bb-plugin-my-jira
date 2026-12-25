@@ -16,17 +16,19 @@ bb plugin install git:https://github.com/ahsan7162/bb-plugin-my-jira.git@^0.5.0
 Or install **Jira Board** from bb's plugin store. Click **Connect Jira** and sign in with Atlassian
 in the browser; there is nothing to configure. See [Requirements](#requirements).
 
-<img width="3200" height="2000" alt="01-list" src="https://github.com/user-attachments/assets/1a6a1c2f-abd9-4249-8b72-0194961073e6" />
+<img width="3200" height="2000" alt="The list: a ring for every ticket and a bar of statuses" src="https://github.com/ahsan7162/bb-plugin-my-jira/releases/download/v0.5.1/1-list.webp" />
 
-<img width="3200" height="2000" alt="02-ticket" src="https://github.com/user-attachments/assets/c47964a4-064a-4071-a727-92e1997c34fb" />
+<img width="3200" height="2000" alt="A ticket beside the list, its long description as a list of headings" src="https://github.com/ahsan7162/bb-plugin-my-jira/releases/download/v0.5.1/2-ticket.webp" />
 
-<img width="3200" height="2000" alt="03-status" src="https://github.com/user-attachments/assets/f8db226a-9d11-42c3-a433-6f825a585419" />
+<img width="3200" height="2000" alt="Comments and status moves in one list" src="https://github.com/ahsan7162/bb-plugin-my-jira/releases/download/v0.5.1/3-activity.webp" />
 
-<img width="3200" height="2000" alt="04-assign" src="https://github.com/user-attachments/assets/89750bd1-023e-4c0b-8588-bd571729ce37" />
+<img width="3200" height="2000" alt="Moving a ticket from the list" src="https://github.com/ahsan7162/bb-plugin-my-jira/releases/download/v0.5.1/4-status.webp" />
 
-<img width="3200" height="2000" alt="05-hierarchy" src="https://github.com/user-attachments/assets/215d47c5-228e-4a96-a8d1-402f6af4a68d" />
+<img width="3200" height="2000" alt="Picking a new assignee" src="https://github.com/ahsan7162/bb-plugin-my-jira/releases/download/v0.5.1/5-assign.webp" />
 
-<img width="3200" height="2000" alt="06-board" src="https://github.com/user-attachments/assets/679c8d22-27c9-45a0-b9c8-15bc11ad2398" />
+<img width="3200" height="2000" alt="Grouped by initiative and epic" src="https://github.com/ahsan7162/bb-plugin-my-jira/releases/download/v0.5.1/6-hierarchy.webp" />
+
+<img width="3200" height="2000" alt="Grouped by board" src="https://github.com/ahsan7162/bb-plugin-my-jira/releases/download/v0.5.1/7-board.webp" />
 
 
 
