@@ -1,11 +1,12 @@
-// One issue in full: where it sits in the hierarchy, facts, description, children and comments.
+// One issue in full: where it sits in the hierarchy, facts, description, children and what happened to it.
 // Beside the list on wide panes, on its own page on narrow ones.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Markdown, UrlLink } from "@get-bb/plugin-sdk/app";
 import type { TicketDetail } from "./jira";
 import {
   Avatar,
+  ENTER,
   Lineage,
   PriorityMark,
   Problem,
@@ -22,7 +23,7 @@ import {
   type Open,
   type Rpc,
 } from "./parts";
-import { RANK, nestSubtasks, stageOf, type Stage } from "./filters";
+import { RANK, age, chapters, mentions, nestSubtasks, stageOf, story, type Stage } from "./filters";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
@@ -33,10 +34,10 @@ export const detailCache = new Map<string, TicketDetail>();
 function Section({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
   return (
     <section className="space-y-4 border-t border-border/60 pt-6">
-      <h3 className="flex items-baseline gap-2.5 text-sm font-semibold">
-        {title}
-        {aside !== undefined ? <span className="text-xs font-normal tabular-nums text-muted-foreground">{aside}</span> : null}
-      </h3>
+      <div className="flex items-baseline gap-2.5">
+        <h3 className="text-sm font-semibold">{title}</h3>
+        {aside !== undefined ? <span className="text-xs tabular-nums text-muted-foreground">{aside}</span> : null}
+      </div>
       {children}
     </section>
   );
@@ -90,12 +91,190 @@ function Fold({ max, children }: { max: number; children: ReactNode }) {
   );
 }
 
+/** "Open all" stays on while you go through tickets with Previous and Next. */
+let openAll = false;
+
+/** The description. A long one is a list of its own headings, each opening in place; a short one is just there. */
+function Description({ text }: { text: string }) {
+  const id = useId();
+  const parts = useMemo(() => chapters(text), [text]);
+  // No entry: never opened, so not drawn. False: closed again, kept because Markdown takes a moment to draw.
+  const [open, setOpen] = useState<Record<number, boolean>>(() => Object.fromEntries((parts?.list ?? []).map((_, i) => [i, true]).filter(([i]) => openAll || i === 0)));
+  if (!parts)
+    return (
+      <Section title="Description">
+        {text ? (
+          <Fold max={420}>
+            <Markdown content={text} />
+          </Fold>
+        ) : (
+          <p className="text-sm text-muted-foreground">Nobody wrote one yet.</p>
+        )}
+      </Section>
+    );
+  const every = parts.list.every((_, i) => open[i]);
+  return (
+    <Section
+      title="Description"
+      aside={
+        <button
+          type="button"
+          className="cursor-pointer rounded-sm transition-colors duration-[120ms] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={() => {
+            openAll = !every;
+            setOpen((was) => Object.fromEntries(parts.list.map((_, i) => [i, openAll] as const).filter(([i]) => openAll || i in was)));
+          }}
+        >
+          {every ? "Close all" : `Open all ${parts.list.length}`}
+        </button>
+      }
+    >
+      {parts.intro ? (
+        <div className="max-w-[75ch] overflow-x-auto text-sm">
+          <Markdown content={parts.intro} />
+        </div>
+      ) : null}
+      <div className="-mt-1 divide-y divide-border/60">
+        {parts.list.map((c, i) => {
+          const on = open[i] ?? false;
+          return (
+            <div key={i} className="scroll-mt-10">
+              {/* Sticks under the bar while you read, so you see where you are and can close it from anywhere. */}
+              <h4 className={cn("bg-background", on && "sticky top-10 z-[5]")}>
+                <button
+                  type="button"
+                  aria-expanded={on}
+                  aria-controls={`${id}-${i}`}
+                  className="group -mx-2 flex min-h-11 w-[calc(100%+1rem)] cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 text-left text-sm transition-colors duration-[120ms] hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                  onClick={(e) => {
+                    const box = e.currentTarget.closest("div");
+                    setOpen({ ...open, [i]: !on });
+                    // Closing from the middle of a long chapter would leave you far below it.
+                    if (on) requestAnimationFrame(() => box?.scrollIntoView({ block: "nearest" }));
+                  }}
+                >
+                  <Icon
+                    name="ChevronRight"
+                    className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform duration-200 ease-[cubic-bezier(0.2,0,0,1)] group-hover:text-foreground motion-reduce:transition-none", on && "rotate-90")}
+                    aria-hidden
+                  />
+                  <span className="min-w-36 max-w-[70%] shrink-0 font-medium">{c.title}</span>
+                  {on ? null : <span className="min-w-0 flex-1 truncate text-muted-foreground">{c.preview}</span>}
+                </button>
+              </h4>
+              <div id={`${id}-${i}`} hidden={!on} className={cn("max-w-[75ch] overflow-x-auto pb-6 pl-6 pt-1 text-sm", ENTER)}>
+                {i in open ? <Markdown content={c.body} /> : null}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </Section>
+  );
+}
+
+/** The ticket's key; a click copies it. */
+function CopyKey({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  return (
+    <button
+      type="button"
+      title={copied ? "Copied" : "Copy the key"}
+      aria-label={copied ? `${text} copied` : `Copy ${text}`}
+      className="group -mx-1 inline-flex cursor-pointer items-center gap-1 rounded-md px-1 align-baseline font-mono text-foreground transition-colors duration-[120ms] hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      onClick={() => navigator.clipboard.writeText(text).then(() => setCopied(true), () => {})}
+    >
+      {text}
+      <Icon key={String(copied)} name={copied ? "Check" : "Copy"} className={cn("size-3", ENTER, copied ? STAGE.done.ring : "text-muted-foreground group-hover:text-foreground")} aria-hidden />
+    </button>
+  );
+}
+
+const chip =
+  "inline-flex min-w-0 cursor-pointer items-center gap-1.5 rounded-full border border-border px-2.5 py-0.5 text-muted-foreground transition-colors duration-[120ms] hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+/** Pull requests and tickets the texts talk about, so you needn't look for them. */
+function Mentioned({ d, onOpen }: { d: TicketDetail; onOpen: Open }) {
+  const { prs, keys } = useMemo(() => mentions(d, [d.description, ...d.comments.map((c) => c.body)]), [d]);
+  if (prs.length + keys.length === 0) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 text-xs">
+      <span className="mr-1 text-muted-foreground">Mentioned</span>
+      {prs.map((pr) => (
+        <UrlLink key={pr.url} href={pr.url} title={pr.url} className={chip}>
+          <Icon name="GitPullRequest" className="size-3 shrink-0" aria-hidden />
+          <span className="truncate">{pr.label}</span>
+        </UrlLink>
+      ))}
+      {keys.map((key) => (
+        <button key={key} type="button" title={`Open ${key} here`} className={cn(chip, "font-mono")} onClick={() => onOpen(key)}>
+          {key}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const names = new Intl.ListFormat("en");
+
+/** Comments, with the status moves between them as single quiet lines. */
+function Activity({ d }: { d: TicketDetail }) {
+  const events = useMemo(() => story(d.comments, d.moves), [d]);
+  const n = d.comments.length;
+  return (
+    <Section title="Activity" aside={n > 0 ? `${n} ${n === 1 ? "comment" : "comments"}` : undefined}>
+      {events.length === 0 ? <p className="text-sm text-muted-foreground">No comments or status changes to show.</p> : null}
+      <ul className="space-y-6">
+        {events.map((e, i) =>
+          e.kind === "moves" ? (
+            <li key={i} className="flex gap-3.5 text-xs leading-5 text-muted-foreground">
+              <span aria-hidden className="flex h-5 w-7 shrink-0 items-center justify-center">
+                <span className="size-1.5 rounded-full bg-current opacity-60" />
+              </span>
+              <p className="min-w-0">
+                {names.format(e.by)} moved it from {e.path[0]} to{" "}
+                {e.path.slice(1).map((status, j) => (
+                  <span key={j}>
+                    {j > 0 ? ", then " : null}
+                    <span className={cn(j === e.path.length - 2 && "font-medium text-foreground")}>{status}</span>
+                  </span>
+                ))}
+                , <span title={new Date(e.at).toLocaleString()}>{ago(e.at)}</span>
+              </p>
+            </li>
+          ) : (
+            <li key={i} className="flex gap-3.5">
+              <Avatar name={e.comment.author} className="size-7" />
+              <div className="min-w-0 flex-1 space-y-1">
+                <p className="flex min-h-7 flex-wrap items-center gap-x-2 text-sm">
+                  <span className="font-medium">{e.comment.author}</span>
+                  <span className="text-xs text-muted-foreground" title={new Date(e.comment.created).toLocaleString()}>
+                    {ago(e.comment.created)}
+                  </span>
+                </p>
+                <Fold max={260}>
+                  <Markdown content={e.comment.body} />
+                </Fold>
+              </div>
+            </li>
+          ),
+        )}
+      </ul>
+    </Section>
+  );
+}
+
 const STOPS = ["To do", "In progress", "Done"];
 /** How much of the way each stage has behind it, of 100. */
 const WAY: Record<Stage, number> = { todo: 0, doing: 50, stuck: 50, checking: 75, done: 100 };
 
 /** The way from to do to done, filled as far as the ticket got. The stop it is at is the status itself, so you move it there. */
-function Track({ stage, pill }: { stage: Stage; pill: ReactNode }) {
+function Track({ stage, pill, since }: { stage: Stage; pill: ReactNode; since: ReactNode }) {
   const at = stage === "todo" ? 0 : stage === "done" ? 2 : 1;
   return (
     <div>
@@ -105,10 +284,17 @@ function Track({ stage, pill }: { stage: Stage; pill: ReactNode }) {
           style={{ width: `max(0.75rem, ${WAY[stage]}%)` }}
         />
       </div>
-      <div className="mt-2.5 grid min-h-7 grid-cols-3 items-center text-xs text-muted-foreground">
+      <div className="mt-2.5 grid min-h-7 grid-cols-[1fr_auto_1fr] items-center text-xs text-muted-foreground">
         {STOPS.map((stop, i) => (
-          <span key={stop} className={cn("flex min-w-0", i === 1 && "justify-center", i === 2 && "justify-end")}>
-            {i === at ? pill : stop}
+          <span key={stop} className={cn("flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1", i === 1 && "justify-center", i === 2 && "justify-end")}>
+            {i === at ? (
+              <>
+                {pill}
+                {since}
+              </>
+            ) : (
+              stop
+            )}
           </span>
         ))}
       </div>
@@ -129,6 +315,13 @@ function Pieces({ stages }: { stages: Stage[] }) {
   );
 }
 
+/** How long it has been where it is: "for 12d", "since Apr 18", or when it was finished. */
+function stay(iso: string, stage: Stage): string {
+  const time = age(iso);
+  if (stage === "done" || time === "now") return ago(iso);
+  return /^\d/.test(time) ? `for ${time}` : `since ${time}`;
+}
+
 /** What an issue's children are called, by its own level. */
 function childrenTitle(level: number): string {
   if (level >= 2) return "Epics and issues in this initiative";
@@ -142,9 +335,11 @@ export interface Position {
 }
 
 function Loaded({ rpc, d, onOpen, onChanged }: { rpc: Rpc; d: TicketDetail; onOpen: Open; onChanged: OnChanged }) {
-  const { pill, panel, stage } = useStatusChanger(rpc, d, onChanged);
+  const { pill, panel, stage, status, busy } = useStatusChanger(rpc, d, onChanged);
   const assignee = useAssigneeChanger(rpc, d, onChanged);
   const stages = d.children.map((c) => stageOf(c.status, c.category));
+  // Only when it is about the status on screen: right after a move the history is a moment behind.
+  const last = !busy && d.moves[0]?.to === status ? d.moves[0] : undefined;
   return (
     <>
       <header className="space-y-6">
@@ -159,7 +354,7 @@ function Loaded({ rpc, d, onOpen, onChanged }: { rpc: Rpc; d: TicketDetail; onOp
             <div className="min-w-0 flex-1 space-y-2">
               <h2 className="text-pretty text-xl font-semibold leading-snug">{d.summary}</h2>
               <p className="text-xs text-muted-foreground">
-                <span className="font-mono text-foreground">{d.key}</span>, {d.type} in {d.project}.{" "}
+                <CopyKey text={d.key} /> {d.type} in {d.project}.{" "}
                 <span title={new Date(d.created).toLocaleString()}>
                   {d.reporter ? `${d.reporter} created it` : "Created"} {ago(d.created)}
                 </span>
@@ -169,7 +364,7 @@ function Loaded({ rpc, d, onOpen, onChanged }: { rpc: Rpc; d: TicketDetail; onOp
           </div>
         </div>
         <div className="space-y-3">
-          <Track stage={stage} pill={pill} />
+          <Track stage={stage} pill={pill} since={last ? <span className="whitespace-nowrap tabular-nums" title={`${last.by} moved it here, ${new Date(last.at).toLocaleString()}`}>{stay(last.at, stage)}</span> : null} />
           {panel}
         </div>
         <div className="space-y-3">
@@ -193,18 +388,11 @@ function Loaded({ rpc, d, onOpen, onChanged }: { rpc: Rpc; d: TicketDetail; onOp
             ) : null}
           </div>
           {assignee.panel}
+          <Mentioned d={d} onOpen={onOpen} />
         </div>
       </header>
 
-      <Section title="Description">
-        {d.description ? (
-          <Fold max={420}>
-            <Markdown content={d.description} />
-          </Fold>
-        ) : (
-          <p className="text-sm text-muted-foreground">Nobody wrote one yet.</p>
-        )}
-      </Section>
+      <Description text={d.description} />
 
       {d.children.length > 0 || d.level >= 1 ? (
         <Section title={childrenTitle(d.level)} aside={d.children.length > 0 ? `${stages.filter((s) => s === "done").length} of ${d.children.length} done` : undefined}>
@@ -223,30 +411,7 @@ function Loaded({ rpc, d, onOpen, onChanged }: { rpc: Rpc; d: TicketDetail; onOp
         </Section>
       ) : null}
 
-      <Section title="Comments" aside={d.comments.length || undefined}>
-        {d.comments.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No comments yet.</p>
-        ) : (
-          <ul className="space-y-6">
-            {d.comments.map((c, i) => (
-              <li key={i} className="flex gap-3.5">
-                <Avatar name={c.author} className="size-7" />
-                <div className="min-w-0 flex-1 space-y-1">
-                  <p className="flex min-h-7 flex-wrap items-center gap-x-2 text-sm">
-                    <span className="font-medium">{c.author}</span>
-                    <span className="text-xs text-muted-foreground" title={new Date(c.created).toLocaleString()}>
-                      {ago(c.created)}
-                    </span>
-                  </p>
-                  <Fold max={260}>
-                    <Markdown content={c.body} />
-                  </Fold>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Section>
+      <Activity d={d} />
     </>
   );
 }

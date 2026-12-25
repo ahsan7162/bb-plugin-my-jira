@@ -594,7 +594,7 @@ export function useStatusChanger(rpc: Rpc, ticket: Pick<Ticket, "key" | "status"
   const stage = stageOf(shown.status, shown.category);
   const pill = <StatusPill pillRef={pillRef} stage={stage} label={shown.status} open={open} busy={busy} compact={compact} onHover={prefetch} onClick={toggle} />;
   const panel = open ? <MenuPanel transitions={transitions} error={error} url={ticket.url} busy={busy} onPick={apply} /> : null;
-  return { pill, panel, stage, status: shown.status };
+  return { pill, panel, stage, status: shown.status, busy };
 }
 
 // ---------- assignee change ----------
