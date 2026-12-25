@@ -17,6 +17,7 @@ import {
   searchPage,
   toBoards,
   toComments,
+  toMoves,
   toDetail,
   toSites,
   toTicket,
@@ -202,12 +203,28 @@ test("toDetail and toComments map an epic with its children and comments", () =>
     appliedContentFormat: "html",
   });
   assert.deepEqual(comments, [{ author: "Sam", created: "2026-03-01T08:00:00.000Z", body: "LGTM" }]);
-  const d = toDetail(epic, SITE, { ancestors: [], children: [toTicket(task, SITE)], comments });
+  const d = toDetail(epic, SITE, { ancestors: [], children: [toTicket(task, SITE)], comments, moves: [] });
   assert.equal(d.level, 1);
   assert.equal(d.description, "* Orders API\n* Billing API");
   assert.equal(d.assignee, "Jane Doe");
   assert.equal(d.reporter, null);
   assert.equal(d.children.length, 1);
+});
+
+test("toMoves keeps the status changes, newest first, and drops the rest", () => {
+  const item = (field: string, fromString: string | null, to: string | null) => ({ field, fromString, toString: to });
+  const changelog = {
+    histories: [
+      { author: { displayName: "Sam" }, created: "2026-03-01T10:00:00.000+0200", items: [item("status", "To Do", "In Progress"), item("description", "old", "new")] },
+      { created: "2026-03-02T10:00:00.000+0200", items: [item("status", "In Progress", "Done")] },
+      { created: "2026-03-03T10:00:00.000+0200", items: [{ field: "status", fromString: "Done" }] }, // no toString of its own
+    ],
+  };
+  assert.deepEqual(toMoves({ ...epic, changelog }), [
+    { by: "Someone", at: "2026-03-02T08:00:00.000Z", from: "In Progress", to: "Done" },
+    { by: "Sam", at: "2026-03-01T08:00:00.000Z", from: "To Do", to: "In Progress" },
+  ]);
+  assert.deepEqual(toMoves(undefined), []);
 });
 
 test("board helpers read listJiraBoards and getJiraBoardIssueData", () => {

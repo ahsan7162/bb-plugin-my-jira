@@ -35,6 +35,7 @@ import {
   toBoards,
   toComments,
   toDetail,
+  toMoves,
   toSites,
   toTicket,
   toTransition,
@@ -531,13 +532,22 @@ export default async function plugin(bb: BbPluginApi) {
     },
     ticket_detail: async ({ key }) => {
       const site = await connectedSite();
-      const [issueResult, comments] = await Promise.all([
+      const [issueResult, comments, moves] = await Promise.all([
         op(["getJiraIssue"], { cloudId: site.cloudId, issueIdOrKey: key, fields: DETAIL_FIELDS, responseContentFormat: "markdown", view: "full" }),
         // shortcut: first 50 comments only.
         op(["listJiraIssueComments"], { cloudId: site.cloudId, issueIdOrKey: key, maxResults: 50 }).then(toComments, (e) => {
           bb.log.warn(`comments for ${key}: ${(e as Error).message}`);
           return [];
         }),
+        // On its own: the history holds every version of the description, too much to risk the ticket itself on.
+        // shortcut: the newest page of the history only.
+        op(["getJiraIssue"], { cloudId: site.cloudId, issueIdOrKey: key, fields: ["status"], expand: "changelog" }).then(
+          (r) => toMoves(rawIssues(r)[0] ?? (r as RawIssue)),
+          (e) => {
+            bb.log.warn(`history of ${key}: ${(e as Error).message}`);
+            return [];
+          },
+        ),
       ]);
       const raw = rawIssues(issueResult)[0] ?? (issueResult as { key?: string; fields?: object });
       if (!raw?.key || !raw.fields) throw refuse("not_found", `${key} was not found`);
@@ -549,7 +559,7 @@ export default async function plugin(bb: BbPluginApi) {
         search(site, { jql: `parent = ${key} ORDER BY updated DESC`, fields: FIELDS, maxResults: 100 }).then((r) => withAncestry(site, rawIssues(r))),
       ]);
       const format = (issueResult as { appliedContentFormat?: string }).appliedContentFormat;
-      return toDetail(issue, site.url, { format, ancestors: ancestorsOf(graph, key), children, comments });
+      return toDetail(issue, site.url, { format, ancestors: ancestorsOf(graph, key), children, comments, moves });
     },
     board_groups: async ({ keys }) => {
       const site = await connectedSite();

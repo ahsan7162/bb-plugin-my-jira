@@ -48,6 +48,9 @@ export type Transition = z.infer<typeof transitionSchema>;
 
 export const commentSchema = z.object({ author: z.string(), created: z.string(), body: z.string() });
 
+/** One change of status, from the ticket's history. */
+export const moveSchema = z.object({ by: z.string(), at: z.string(), from: z.string(), to: z.string() });
+
 export const detailSchema = ticketSchema.extend({
   description: z.string(),
   assignee: z.string().nullable(),
@@ -56,6 +59,8 @@ export const detailSchema = ticketSchema.extend({
   labels: z.array(z.string()),
   children: z.array(ticketSchema),
   comments: z.array(commentSchema),
+  /** Newest first. */
+  moves: z.array(moveSchema),
 });
 export type TicketDetail = z.infer<typeof detailSchema>;
 
@@ -188,6 +193,7 @@ export interface RawIssue {
     reporter?: RawUser | null;
     labels?: string[];
   };
+  changelog?: { histories?: { author?: RawUser; created?: string; items?: { field?: string; fromString?: string | null; toString?: unknown }[] }[] };
 }
 export interface RawTransition {
   id: string;
@@ -349,10 +355,22 @@ export function toComments(result: unknown): z.infer<typeof commentSchema>[] {
   }));
 }
 
+/** The status changes in an issue's changelog. The rest (every edit of the description, in full) is dropped here. */
+export function toMoves(issue: RawIssue | undefined): TicketDetail["moves"] {
+  return (issue?.changelog?.histories ?? [])
+    .flatMap((h) =>
+      (h.items ?? [])
+        // typeof: an item without its own `toString` would hand us Object's.
+        .filter((i) => i.field === "status" && typeof i.fromString === "string" && typeof i.toString === "string")
+        .map((i) => ({ by: h.author?.displayName ?? "Someone", at: isoDate(h.created), from: i.fromString as string, to: i.toString as string })),
+    )
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+}
+
 export function toDetail(
   raw: RawIssue,
   siteUrl: string,
-  extra: { format?: string; ancestors: IssueNode[]; children: Ticket[]; comments: TicketDetail["comments"] },
+  extra: { format?: string; ancestors: IssueNode[]; children: Ticket[]; comments: TicketDetail["comments"]; moves: TicketDetail["moves"] },
 ): TicketDetail {
   const f = raw.fields;
   const ticket = toTicket(raw, siteUrl, extra.ancestors);
@@ -365,6 +383,7 @@ export function toDetail(
     labels: f.labels ?? [],
     children: extra.children,
     comments: extra.comments,
+    moves: extra.moves,
   };
 }
 
