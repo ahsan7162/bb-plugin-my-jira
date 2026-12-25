@@ -2,7 +2,7 @@
 // Fixtures are invented data shaped like replies from Atlassian's v2 MCP server.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { age, allIds, byBoard, byHierarchy, byStatus, matchesFilter, priorityLevel, stageOf, visibleKeys, withMoves, SEARCH_LAG } from "./filters.ts";
+import { age, allIds, byBoard, byHierarchy, byStatus, chapters, matchesFilter, mentions, priorityLevel, stageOf, story, visibleKeys, withMoves, SEARCH_LAG } from "./filters.ts";
 import {
   authorizeUrl,
   bodyText,
@@ -225,6 +225,48 @@ test("toMoves keeps the status changes, newest first, and drops the rest", () =>
     { by: "Sam", at: "2026-03-01T08:00:00.000Z", from: "To Do", to: "In Progress" },
   ]);
   assert.deepEqual(toMoves(undefined), []);
+});
+
+test("chapters split a long description at its own headings", () => {
+  const long = "Some words that fill the page. ".repeat(20);
+  const report = `Intro\n\n## Problem\n\n- [ ] **Slow** \`cart\`, see [the board](https://x.test)\n${long}\n### Detail\n${long}\n**Not a chapter**\n\n---\n\n## Code ##\n\n\`\`\`sh\n## a comment\n\`\`\`\n## Data\n|a|b|\n|-|-|\n${long}`;
+  const split = chapters(report);
+  assert.equal(split?.intro, "Intro");
+  assert.deepEqual(
+    split?.list.map((c) => [c.title, c.preview]),
+    [
+      ["Problem", "Slow cart, see the board"],
+      ["Code", "A piece of code"],
+      ["Data", "A table"],
+    ],
+  );
+  assert.ok(split?.list[0].body.endsWith("**Not a chapter**"));
+  assert.ok(split?.list[0].body.includes("### Detail") && split.list[1].body.includes("## a comment"));
+
+  const bold = ["Problem", "Evidence:", "Fix"].map((h) => `**${h}**\n${long}\n\n**Note:** more\n${long}`).join("\n\n");
+  assert.deepEqual(chapters(bold)?.list.map((c) => c.title), ["Problem", "Evidence", "Fix"]);
+
+  assert.equal(chapters("## A\n\n## B\n\n## C"), null); // short
+  assert.equal(chapters(`## A\n${long}${long}${long}\n## B`), null); // two headings
+});
+
+test("mentions finds pull requests and tickets, not its family or look-alikes", () => {
+  const t = { key: "ABC-1", url: `${SITE}/browse/ABC-1`, ancestors: [{ key: "ABC-2" }], children: [{ key: "ABC-3" }] };
+  const text = `ABC-1 ABC-2 ABC-3 ABC-44, UTF-8, XYZ-9, [ABC-44](${SITE}/browse/ABC-44#x), ${SITE}/browse/OPS-7, https://other.test/browse/OPS-8`;
+  assert.deepEqual(mentions(t, [text, "https://github.com/o/web/pull/12/files", "(https://github.com/o/web/pull/12)"]), {
+    prs: [{ url: "https://github.com/o/web/pull/12", label: "web #12" }],
+    keys: ["ABC-44", "OPS-7"],
+  });
+});
+
+test("story joins moves with no comment between them", () => {
+  const move = (by: string, at: string, from: string, to: string) => ({ by, at, from, to });
+  const comment = { author: "Kim", created: "2026-03-03", body: "Hi" };
+  assert.deepEqual(story([comment], [move("Sam", "2026-03-04", "C", "D"), move("Lee", "2026-03-02", "B", "C"), move("Sam", "2026-03-01", "A", "B")]), [
+    { kind: "moves", by: ["Sam", "Lee"], at: "2026-03-02", path: ["A", "B", "C"] },
+    { kind: "comment", comment },
+    { kind: "moves", by: ["Sam"], at: "2026-03-04", path: ["C", "D"] },
+  ]);
 });
 
 test("board helpers read listJiraBoards and getJiraBoardIssueData", () => {

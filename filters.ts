@@ -232,3 +232,105 @@ export function byBoard(items: Ticket[], data: { boards: { id: number; name: str
 export const allIds = (groups: Group[]): string[] => groups.flatMap((g) => [g.id, ...allIds(g.groups ?? [])]);
 export const visibleKeys = (groups: Group[], collapsed: ReadonlySet<string>): string[] =>
   groups.flatMap((g) => (collapsed.has(g.id) ? [] : [...(g.rows ?? []).map((r) => r.ticket.key), ...visibleKeys(g.groups ?? [], collapsed)]));
+
+// ---------- reading a ticket ----------
+
+/** Markdown as one line of plain words, for titles and previews. */
+const words = (md: string): string =>
+  md
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/<(https?:[^>]*)>/g, "$1")
+    .replace(/\*\*|\*|`/g, "")
+    .replace(/\\([^\w\s])/g, "$1")
+    .trim();
+
+/** What a closed chapter says about itself: how its text starts. */
+function preview(body: string): string {
+  const first = body.split("\n").find((l) => l.trim() !== "")?.trim() ?? "";
+  if (first.startsWith("|")) return "A table";
+  if (/^(```|~~~)/.test(first)) return "A piece of code";
+  return words(first.replace(/^(#{1,6}|>|[-*+]|\d+[.)])\s+/, "").replace(/^\[[ x]\]\s+/i, ""));
+}
+
+export interface Chapter {
+  title: string;
+  body: string;
+  preview: string;
+}
+
+/**
+ * A long description split at its own headings: "## Problem", or "**Problem**" alone on a line when it has no real ones.
+ * Null when it is short or has fewer than three, so it reads better whole.
+ */
+export function chapters(markdown: string): { intro: string; list: Chapter[] } | null {
+  if (markdown.length < 1500) return null;
+  const lines = markdown.split("\n");
+  const heads: { at: number; level: number; title: string }[] = [];
+  let fence = "";
+  lines.forEach((line, at) => {
+    const mark = /^\s*(```|~~~)/.exec(line)?.[1];
+    if (mark && (!fence || fence === mark)) fence = fence ? "" : mark;
+    if (mark || fence) return;
+    const hash = /^ {0,3}(#{1,6})\s+(.+?)(?:\s+#+)?\s*$/.exec(line);
+    if (hash) heads.push({ at, level: hash[1].length, title: words(hash[2]) });
+    const bold = /^\*\*([^*]+)\*\*:?\s*$/.exec(line);
+    if (bold && (at === 0 || lines[at - 1].trim() === "")) heads.push({ at, level: 7, title: words(bold[1]).replace(/:$/, "") });
+  });
+  // The shallowest level used more than once is the one that carries the structure; a lone title above it still starts a chapter.
+  const level = [1, 2, 3, 4, 5, 6, 7].find((l) => heads.filter((h) => h.level === l).length > 1);
+  const cuts = heads.filter((h) => level !== undefined && h.level <= level);
+  if (cuts.length < 3) return null;
+  const list = cuts.map((h, i) => {
+    const text = lines.slice(h.at + 1, cuts[i + 1]?.at).join("\n").trim();
+    const body = text.replace(/(^|\n\s*\n) *(-{3,}|\*{3,}|_{3,})$/, ""); // a rule before the next heading: the page draws its own
+    return { title: h.title, body, preview: preview(body) };
+  });
+  return { intro: lines.slice(0, cuts[0].at).join("\n").trim(), list };
+}
+
+/** Pull requests and other tickets a ticket's texts talk about, each once. Its own family is on the page already. */
+export function mentions(
+  t: { key: string; url: string; ancestors: { key: string }[]; children: { key: string }[] },
+  texts: string[],
+): { prs: { url: string; label: string }[]; keys: string[] } {
+  const text = texts.join("\n");
+  const prs = new Map<string, string>();
+  for (const [url, , repo, n] of text.matchAll(/https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)/g)) prs.set(url, `${repo} #${n}`);
+  const known = new Set([t.key, ...t.ancestors.map((a) => a.key), ...t.children.map((c) => c.key)]);
+  const linked = [...text.matchAll(/(https:\/\/[^\s/]+)\/browse\/([A-Z][A-Z0-9_]*-\d+)/g)].filter((m) => t.url.startsWith(`${m[1]}/`)).map((m) => m[2]);
+  // Without a link only this project's own keys count: "UTF-8" and "SHA-256" look like tickets too.
+  const bare = text.match(new RegExp(`\\b${t.key.replace(/\d+$/, "")}\\d+\\b`, "g")) ?? [];
+  return { prs: [...prs].map(([url, label]) => ({ url, label })), keys: [...new Set([...linked, ...bare])].filter((k) => !known.has(k)) };
+}
+
+interface Said {
+  author: string;
+  created: string;
+  body: string;
+}
+interface Moved {
+  by: string;
+  at: string;
+  from: string;
+  to: string;
+}
+export type Event = { kind: "comment"; comment: Said } | { kind: "moves"; by: string[]; at: string; path: string[] };
+
+/** Comments and status moves as one story, oldest first. Moves with no comment between them are one step. */
+export function story(comments: Said[], moves: Moved[]): Event[] {
+  const all = [
+    ...comments.map((comment) => ({ at: comment.created, comment, move: null })),
+    ...moves.map((move) => ({ at: move.at, comment: null, move })).reverse(),
+  ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  const out: Event[] = [];
+  for (const { comment, move } of all) {
+    const last = out[out.length - 1];
+    if (comment) out.push({ kind: "comment", comment });
+    else if (last?.kind === "moves") {
+      last.path.push(move.to);
+      last.at = move.at;
+      if (!last.by.includes(move.by)) last.by.push(move.by);
+    } else out.push({ kind: "moves", by: [move.by], at: move.at, path: [move.from, move.to] });
+  }
+  return out;
+}
