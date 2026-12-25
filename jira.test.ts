@@ -2,7 +2,7 @@
 // Fixtures are invented data shaped like replies from Atlassian's v2 MCP server.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { age, allIds, byBoard, byHierarchy, byStatus, matchesFilter, priorityLevel, visibleKeys } from "./filters.ts";
+import { age, allIds, byBoard, byHierarchy, byStatus, matchesFilter, priorityLevel, visibleKeys, withMoves, SEARCH_LAG } from "./filters.ts";
 import {
   authorizeUrl,
   bodyText,
@@ -304,6 +304,22 @@ test("byStatus: workflow order, a subtask under its task, rows name the parent",
   assert.deepEqual(groups.map((g) => g.id), ["status:In Review", "status:To Do"]); // in progress before to do
   assert.deepEqual(groups[0]!.head, { kind: "status", status: "In Review", cat: "indeterminate" });
   assert.deepEqual(rowsOf(groups[0]!), [["ACME-120", 0, "ACME-100", false], ["ACME-121", 1, null, false]]); // task names its epic
+});
+
+test("withMoves: your status changes win over a read from before Jira's search knew, then give way", () => {
+  const { tsk, lone, stray } = listed();
+  const at = Date.parse("2026-01-01T10:00:00Z");
+  const moves = [
+    { key: lone.key, status: "In Progress", category: "indeterminate", at },
+    { key: stray.key, status: "In Progress", category: "indeterminate", at: at + 1500 },
+  ];
+  const seen = (ms: number, list = moves) => withMoves([tsk, lone, stray], list, new Date(at + ms).toISOString()).map((t) => `${t.key} ${t.status}`);
+  // Both hold, the latest first; a second move does not undo the first.
+  assert.deepEqual(seen(2000), [`${stray.key} In Progress`, `${lone.key} In Progress`, `${tsk.key} In Review`]);
+  // Each gives way on its own once a read is late enough.
+  assert.deepEqual(seen(SEARCH_LAG + 1000), [`${stray.key} In Progress`, `${tsk.key} In Review`, `${lone.key} To Do`]);
+  // Finishing an open ticket waits for the read that drops it.
+  assert.deepEqual(seen(0, [{ key: lone.key, status: "Done", category: "done", at }]), [`${tsk.key} In Review`, `${lone.key} To Do`, `${stray.key} To Do`]);
 });
 
 test("byHierarchy: initiative with epics inside, or one lane per epic; ungrouped last", () => {

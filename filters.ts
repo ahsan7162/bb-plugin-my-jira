@@ -61,6 +61,31 @@ export const catOf = (category: string): Cat => (category === "done" || category
 /** Workflow order: in progress, then to do, then done. */
 export const RANK: Record<Cat, number> = { indeterminate: 0, new: 1, done: 2 };
 
+// ---------- status changes made here ----------
+
+/** ms until Jira's search has surely caught up with a status change. */
+export const SEARCH_LAG = 6000;
+export interface Move {
+  key: string;
+  status: string;
+  category: string;
+  /** When, in ms. */
+  at: number;
+}
+/**
+ * Your own status changes, oldest first, laid over a list that Jira's search read too early to know them. The ticket
+ * goes to the top, where the next read puts it: lists are sorted by last change. A move between open and done is left
+ * to that read, because the ticket is about to leave the list.
+ */
+export function withMoves(items: Ticket[], moves: Move[], fetchedAt: string): Ticket[] {
+  const read = Date.parse(fetchedAt);
+  return moves.reduce((list, m) => {
+    const t = list.find((x) => x.key === m.key);
+    if (!t || read > m.at + SEARCH_LAG || (t.category === "done") !== (m.category === "done")) return list;
+    return [{ ...t, status: m.status, category: m.category, updated: new Date(m.at).toISOString() }, ...list.filter((x) => x !== t)];
+  }, items);
+}
+
 // ---------- groups as data, so the keyboard walks them in the order they show ----------
 
 export interface GroupRow {
