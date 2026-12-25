@@ -54,12 +54,22 @@ export function age(iso: string, now = Date.now()): string {
   return d.toLocaleDateString("en-US", d.getFullYear() === new Date(now).getFullYear() ? { month: "short", day: "numeric" } : { month: "short", year: "numeric" });
 }
 
-// ---------- status categories ----------
+// ---------- how far along a ticket is ----------
 
-export type Cat = "new" | "indeterminate" | "done";
-export const catOf = (category: string): Cat => (category === "done" || category === "indeterminate" ? category : "new");
-/** Workflow order: in progress, then to do, then done. */
-export const RANK: Record<Cat, number> = { indeterminate: 0, new: 1, done: 2 };
+export type Stage = "todo" | "doing" | "checking" | "stuck" | "done";
+/**
+ * Jira only says to do, in progress or done, and some workflows file "Ready for QA" under to do. So the
+ * status name decides between being worked on, being checked and stuck.
+ */
+export function stageOf(status: string, category: string): Stage {
+  if (category === "done") return "done";
+  if (/\bblock|on hold|imped/i.test(status)) return "stuck";
+  if (/review|\bqa\b|\btest|\buat\b|verif|approv|releas|deploy|staging|merge/i.test(status)) return "checking";
+  if (category !== "indeterminate") return "todo";
+  return /wait|pending|paused/i.test(status) ? "stuck" : "doing";
+}
+/** The order a list reads in: worked on, being checked, stuck, to do, done. */
+export const RANK: Record<Stage, number> = { doing: 0, checking: 1, stuck: 2, todo: 3, done: 4 };
 
 // ---------- status changes made here ----------
 
@@ -97,7 +107,7 @@ export interface GroupRow {
 }
 /** What a group's heading shows; app.tsx draws it. */
 export type GroupHead =
-  | { kind: "status"; status: string; cat: Cat }
+  | { kind: "status"; status: string; stage: Stage }
   | { kind: "node"; node: IssueNode; initiative?: IssueNode | null }
   | { kind: "board"; name: string; url: string }
   | { kind: "label"; text: string };
@@ -135,9 +145,10 @@ const parentRows = (items: Ticket[]): GroupRow[] => nestSubtasks(items).map(({ t
 export function byStatus(items: Ticket[]): Group[] {
   const groups = new Map<string, Ticket[]>();
   for (const t of items) groups.set(t.status, [...(groups.get(t.status) ?? []), t]);
-  return [...groups.values()]
-    .sort((a, b) => RANK[catOf(a[0].category)] - RANK[catOf(b[0].category)])
-    .map((g): Group => ({ id: `status:${g[0].status}`, head: { kind: "status", status: g[0].status, cat: catOf(g[0].category) }, count: g.length, rows: parentRows(g) }));
+  return [...groups.entries()]
+    .map(([status, g]) => ({ status, g, stage: stageOf(status, g[0].category) }))
+    .sort((a, b) => RANK[a.stage] - RANK[b.stage])
+    .map(({ status, g, stage }): Group => ({ id: `status:${status}`, head: { kind: "status", status, stage }, count: g.length, rows: parentRows(g) }));
 }
 
 const lastIfEmpty = <T,>(entries: [string, T][]) => [...entries.filter(([k]) => k !== ""), ...entries.filter(([k]) => k === "")];

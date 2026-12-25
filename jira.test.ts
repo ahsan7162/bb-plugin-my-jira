@@ -2,7 +2,7 @@
 // Fixtures are invented data shaped like replies from Atlassian's v2 MCP server.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { age, allIds, byBoard, byHierarchy, byStatus, matchesFilter, priorityLevel, visibleKeys, withMoves, SEARCH_LAG } from "./filters.ts";
+import { age, allIds, byBoard, byHierarchy, byStatus, matchesFilter, priorityLevel, stageOf, visibleKeys, withMoves, SEARCH_LAG } from "./filters.ts";
 import {
   authorizeUrl,
   bodyText,
@@ -298,11 +298,26 @@ const listed = () => {
 const rowsOf = (g: { rows?: { ticket: { key: string }; depth: number; parent?: { key: string } | null; via?: boolean }[] }) =>
   (g.rows ?? []).map((r) => [r.ticket.key, r.depth, r.parent?.key ?? null, r.via ?? false]);
 
+test("stageOf reads the status name, because Jira's category can say to do for a ticket in QA", () => {
+  const cases: [string, string, string][] = [
+    ["To Do", "new", "todo"],
+    ["Ready for QA", "new", "checking"],
+    ["in code review", "indeterminate", "checking"],
+    ["In Development", "indeterminate", "doing"],
+    ["Blocked", "new", "stuck"],
+    ["Waiting for customer", "indeterminate", "stuck"],
+    ["Waiting for approval", "indeterminate", "checking"],
+    ["Pending", "new", "todo"],
+    ["QA passed", "done", "done"],
+  ];
+  for (const [status, category, stage] of cases) assert.equal(stageOf(status, category), stage, status);
+});
+
 test("byStatus: workflow order, a subtask under its task, rows name the parent", () => {
   const { sub, tsk, lone } = listed();
   const groups = byStatus([lone, sub, tsk]);
   assert.deepEqual(groups.map((g) => g.id), ["status:In Review", "status:To Do"]); // in progress before to do
-  assert.deepEqual(groups[0]!.head, { kind: "status", status: "In Review", cat: "indeterminate" });
+  assert.deepEqual(groups[0]!.head, { kind: "status", status: "In Review", stage: "checking" });
   assert.deepEqual(rowsOf(groups[0]!), [["ACME-120", 0, "ACME-100", false], ["ACME-121", 1, null, false]]); // task names its epic
 });
 

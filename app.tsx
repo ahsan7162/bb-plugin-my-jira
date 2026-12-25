@@ -4,23 +4,23 @@ import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import { UrlLink, definePluginApp, useBbNavigate, useRealtime, useRpc } from "@get-bb/plugin-sdk/app";
 import type { AuthStatus as Status, BoardGroups, Scope, TicketPage, rpcContract } from "./server";
 import type { Ticket } from "./jira";
-import { ISSUE_KEY, RANK, allIds, byBoard, byHierarchy, byStatus, catOf, matchesFilter, visibleKeys, type Group, type GroupHead, type HierarchyBy } from "./filters";
+import { ISSUE_KEY, RANK, SEARCH_LAG, allIds, byBoard, byHierarchy, byStatus, matchesFilter, stageOf, visibleKeys, withMoves, type Group, type GroupHead, type HierarchyBy, type Move, type Stage } from "./filters";
 import { DetailView, detailCache } from "./detail";
 import {
   BOARD_TEXT,
-  ChipFilter,
   Crumb,
   ENTER,
   Empty,
+  FilterMenu,
   Kbd,
   NodeTitle,
   Problem,
   ROWS,
   Ring,
   Row,
-  STATUS,
   Section,
   Seg,
+  StatusBar,
   TYPES,
   Tiles,
   Warning,
@@ -30,8 +30,10 @@ import {
   overlays,
   quietChip,
   typeOf,
+  useGlide,
   useMenu,
   type FilterOption,
+  type OnChanged,
   type Open,
   type Rpc,
 } from "./parts";
@@ -88,8 +90,8 @@ function Head({ head, onOpen }: { head: GroupHead; onOpen: Open }) {
     case "status":
       return (
         <>
-          <Ring cat={head.cat} />
-          <span className="truncate">{head.status}</span>
+          <Ring stage={head.stage} className="size-4" />
+          <span className="truncate first-letter:uppercase">{head.status}</span>
         </>
       );
     case "node":
@@ -194,20 +196,20 @@ function Pager({ index, total, hasNext, onPrev, onNext }: { index: number; total
 }
 
 const GROUPINGS: { id: string; label: string; icon: ReactNode }[] = [
-  { id: "status", label: "Status", icon: <Ring cat="new" /> },
+  { id: "status", label: "Status", icon: <Ring stage="todo" /> },
   { id: "hierarchy:initiative", label: "Initiative, then epic", icon: <Icon name="Star" className={cn("size-3.5", TYPES.initiative.text)} aria-hidden /> },
   { id: "hierarchy:epic", label: "Epic", icon: <Icon name="Layers" className={cn("size-3.5", TYPES.epic.text)} aria-hidden /> },
   { id: "board", label: "Board", icon: <Icon name="Columns2" className={cn("size-3.5", BOARD_TEXT)} aria-hidden /> },
 ];
 
-/** Group by, as one quiet menu: status, hierarchy by initiative or by epic (Jira's swimlanes), or board. */
-function GroupByMenu({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+/** Group by, as one quiet menu: status, hierarchy by initiative or by epic (Jira's swimlanes), or board. Also folds every group. */
+function GroupByMenu({ value, onChange, folded, onFold }: { value: string; onChange: (id: string) => void; folded: boolean; onFold: () => void }) {
   const menu = useMenu();
   const current = GROUPINGS.find((g) => g.id === value) ?? GROUPINGS[0];
   return (
     <div ref={menu.ref} className="relative">
       <button type="button" aria-expanded={menu.open} aria-haspopup="menu" onClick={menu.toggle} className={quietChip(false)}>
-        <span>Group by</span>
+        <span className="sr-only @xl:not-sr-only">Group by</span>
         <span className="font-medium text-foreground">{current.label}</span>
         <Icon name="ChevronDown" className={cn("size-3.5 transition-transform duration-[120ms] motion-reduce:transition-none", menu.open && "rotate-180")} aria-hidden />
       </button>
@@ -230,69 +232,76 @@ function GroupByMenu({ value, onChange }: { value: string; onChange: (id: string
               {g.id === value ? <Icon name="Check" className="size-3.5" aria-hidden /> : null}
             </button>
           ))}
+          <hr className="mx-3 my-1.5 border-border/70" />
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              onFold();
+              menu.setOpen(false);
+            }}
+            className={menuItemClass}
+          >
+            <Icon name={folded ? "ChevronDown" : "ChevronRight"} className="size-3.5" aria-hidden />
+            {folded ? "Expand all" : "Collapse all"}
+          </button>
         </div>
       ) : null}
     </div>
   );
 }
 
-/** The connected Jira site, linking to it; with several granted, a menu to switch between them. */
-function SiteSwitch({ site, sites, onSelect }: { site: Site; sites: Site[]; onSelect: (cloudId: string) => void }) {
+/** The connected Jira site: open it, switch to another one the account granted, or disconnect. */
+function SiteMenu({ site, sites, onSelect, onDisconnect }: { site: Site; sites: Site[]; onSelect: (cloudId: string) => void; onDisconnect: () => void }) {
   const menu = useMenu();
-  const look = "flex min-w-0 items-center gap-2 rounded-full py-1 pl-1 pr-3 text-sm font-semibold transition-colors duration-[120ms] hover:bg-muted";
-  const name = (
-    <>
-      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-muted">
-        <Icon name="Columns2" className="size-3.5" aria-hidden />
-      </span>
-      <span className="truncate">{site.name}</span>
-    </>
-  );
-  if (sites.length < 2) {
-    return (
-      <UrlLink href={site.url} className={look}>
-        {name}
-      </UrlLink>
-    );
-  }
   return (
     <div ref={menu.ref} className="relative min-w-0">
       <button
         type="button"
         aria-expanded={menu.open}
         aria-haspopup="menu"
-        aria-label={`Jira site: ${site.name}. Switch site`}
+        aria-label={`Jira site: ${site.name}. Site menu`}
         onClick={menu.toggle}
-        className={cn(look, "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring")}
+        className="flex min-w-0 cursor-pointer items-center gap-2 rounded-full py-1 pl-1 pr-3 text-sm font-semibold transition-colors duration-[120ms] hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        {name}
-        <Icon name="ChevronDown" className={cn("size-3.5 shrink-0 transition-transform duration-[120ms] motion-reduce:transition-none", menu.open && "rotate-180")} aria-hidden />
+        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-muted">
+          <Icon name="Columns2" className="size-3.5" aria-hidden />
+        </span>
+        <span className="truncate">{site.name}</span>
+        <Icon name="ChevronDown" className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform duration-[120ms] motion-reduce:transition-none", menu.open && "rotate-180")} aria-hidden />
       </button>
       {menu.open ? (
         <div role="menu" className={menu.panelClass}>
-          {sites.map((s) => (
-            <button
-              key={s.cloudId}
-              type="button"
-              role="menuitemradio"
-              aria-checked={s.cloudId === site.cloudId}
-              onClick={() => {
-                menu.setOpen(false);
-                if (s.cloudId !== site.cloudId) onSelect(s.cloudId);
-              }}
-              className={menuItemClass}
-            >
-              <span className="min-w-0 flex-1">
-                <span className="block truncate">{s.name}</span>
-                <span className="block truncate text-xs text-muted-foreground">{new URL(s.url).host}</span>
-              </span>
-              {s.cloudId === site.cloudId ? <Icon name="Check" className="size-3.5" aria-hidden /> : null}
-            </button>
-          ))}
+          {sites.length > 1
+            ? sites.map((s) => (
+                <button
+                  key={s.cloudId}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={s.cloudId === site.cloudId}
+                  onClick={() => {
+                    menu.setOpen(false);
+                    if (s.cloudId !== site.cloudId) onSelect(s.cloudId);
+                  }}
+                  className={menuItemClass}
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">{s.name}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{new URL(s.url).host}</span>
+                  </span>
+                  {s.cloudId === site.cloudId ? <Icon name="Check" className="size-3.5" aria-hidden /> : null}
+                </button>
+              ))
+            : null}
+          {sites.length > 1 ? <hr className="mx-3 my-1.5 border-border/70" /> : null}
           <UrlLink href={site.url} className={menuItemClass}>
-            <span className="min-w-0 flex-1 truncate">Open {site.name} in Jira</span>
             <Icon name="ExternalLink" className="size-3.5" aria-hidden />
+            <span className="min-w-0 flex-1 truncate">Open {site.name} in Jira</span>
           </UrlLink>
+          <button type="button" role="menuitem" onClick={onDisconnect} className={menuItemClass}>
+            <Icon name="X" className="size-3.5" aria-hidden />
+            Disconnect
+          </button>
         </div>
       ) : null}
     </div>
@@ -381,30 +390,65 @@ function ListView({
   const index = tokens.length - 1;
   const { data, error, loading, refetch } = useTicketPage(rpc, site.cloudId, scope, tokens[index] ?? null);
   const total = (of: Scope) => pageCache.get(`${site.cloudId}:${of}:`)?.total ?? undefined;
-  const items = useMemo(() => data?.items ?? [], [data]);
+  /** Status changes made to tickets of this list in the last seconds, oldest first, and the list each was made in. */
+  const [moves, setMoves] = useState<(Move & { list: string })[]>([]);
+  const list = `${scope}:${index}`;
+  const items = useMemo(() => (data ? withMoves(data.items, moves, data.fetchedAt) : []), [data, moves]);
+  const latest = moves[moves.length - 1];
+  const gone = latest?.list === list && data !== null && !data.items.some((t) => t.key === latest.key);
+  /** The ticket just moved, when its new place is out of sight. */
+  const [away, setAway] = useState<string | null>(null);
   const boards = useBoardGroups(rpc, data?.items ?? null, groupBy === "board");
-  // A status moved somewhere: re-read the list and the open ticket.
-  const onChanged = () => {
+  // Something changed in Jira: re-read the list and the open ticket.
+  const onChanged: OnChanged = (change) => {
+    if (change && items.some((t) => t.key === change.key)) {
+      setMoves([...moves.filter((m) => m.key !== change.key), { ...change, at: Date.now(), list }]);
+      setAway(null);
+    }
+    // The button just clicked is gone; keep the shortcuts working, unless you are already typing somewhere.
+    const at = document.activeElement;
+    if (at === document.body || (rootRef.current?.contains(at) && !at?.matches("input"))) rootRef.current?.focus({ preventScroll: true });
     refetch();
     setVersion((v) => v + 1);
   };
+  const reread = useRef(refetch);
+  reread.current = refetch;
+  useEffect(() => {
+    if (!latest) return;
+    const landed = setTimeout(() => {
+      const row = rootRef.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(latest.key)}"]`);
+      const frame = (openKey ? gridRef.current?.firstElementChild : scroller())?.getBoundingClientRect();
+      if (!row?.offsetParent || !frame) return;
+      const { top, bottom } = row.getBoundingClientRect();
+      if (bottom < frame.top || top > frame.bottom) setAway(latest.key);
+    }, 350); // after it travelled
+    const again = setTimeout(() => reread.current(), SEARCH_LAG + 200); // by now the search knows
+    const forgetAll = setTimeout(() => setMoves([]), SEARCH_LAG * 2);
+    return () => {
+      clearTimeout(landed);
+      clearTimeout(again);
+      clearTimeout(forgetAll);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [latest]);
 
+  // In workflow order, like the groups.
   const statusOptions = useMemo(() => {
-    const m = new Map<string, FilterOption & { rank: number }>();
+    const m = new Map<string, FilterOption & { stage: Stage }>();
     for (const t of items) {
-      const cat = catOf(t.category);
-      const o = m.get(t.status) ?? { id: t.status, label: t.status, icon: <Ring cat={cat} />, count: 0, on: STATUS[cat].pill, rank: RANK[cat] };
+      const stage = stageOf(t.status, t.category);
+      const o = m.get(t.status) ?? { id: t.status, label: t.status, icon: <Ring stage={stage} />, count: 0, stage };
       o.count += 1;
       m.set(t.status, o);
     }
-    return [...m.values()].sort((a, b) => b.count - a.count || a.rank - b.rank);
+    return [...m.values()].sort((a, b) => RANK[a.stage] - RANK[b.stage]);
   }, [items]);
   // By Jira's own type name (Task, Bug, Story, Sub-task…), coloured like its chip.
   const typeOptions = useMemo(() => {
     const m = new Map<string, FilterOption>();
     for (const t of items) {
       const style = typeOf(t.type, t.level);
-      const o = m.get(t.type) ?? { id: t.type, label: t.type, icon: <Icon name={style.icon} className={cn("size-3.5", style.text)} aria-hidden />, count: 0, on: style.chip };
+      const o = m.get(t.type) ?? { id: t.type, label: t.type, icon: <Icon name={style.icon} className={cn("size-3.5", style.text)} aria-hidden />, count: 0 };
       o.count += 1;
       m.set(t.type, o);
     }
@@ -439,7 +483,7 @@ function ListView({
       requestAnimationFrame(() => el?.scrollTo({ top }));
     } else if (cursor) rowInView(cursor);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openKey]);
+  }, [openKey, data === null]); // again when the list arrives: a ticket opened from its address has no row until then
 
   // Side by side, the list and the ticket each scroll on their own, sized to what is left below the toolbar.
   const split = openKey !== null;
@@ -549,8 +593,16 @@ function ListView({
     e.preventDefault();
   };
 
+  // Rows arrive one after another when the list is new (first load, another tab, page or grouping), not on a re-read.
+  const listId = `${list}:${groupBy}:${lanes}`;
+  const arrival = useRef({ id: "", at: 0 });
+  if (groups.length > 0 && arrival.current.id !== listId) arrival.current = { id: listId, at: Date.now() };
+  const arriving = Date.now() - arrival.current.at < 600;
+  let place = 0;
+  const glide = useGlide<HTMLDivElement>(items.map((t) => `${t.key} ${t.status}`).join());
+
   const renderGroup = (g: Group, nested = false): ReactNode => (
-    <Section key={g.id} header={<Head head={g.head} onOpen={openTicket} />} count={g.count} nested={nested} collapsed={collapsed.has(g.id)} onToggle={() => toggle(g.id)}>
+    <Section key={g.id} id={g.id} header={<Head head={g.head} onOpen={openTicket} />} count={g.count} nested={nested} collapsed={collapsed.has(g.id)} onToggle={() => toggle(g.id)}>
       {g.rows ? (
         <ul className={ROWS}>
           {g.rows.map((r) => (
@@ -561,8 +613,8 @@ function ListView({
               depth={r.depth}
               parent={r.parent}
               via={r.via}
-              compactStatus={groupBy === "status"}
-              parentColumn={g.rows!.some((x) => x.parent)}
+              showStatus={groupBy !== "status"}
+              enter={arriving ? place++ : undefined}
               selected={r.ticket.key === selected}
               onOpen={openTicket}
               onChanged={onChanged}
@@ -576,33 +628,30 @@ function ListView({
 
   return (
     <div ref={rootRef} tabIndex={-1} onKeyDown={onKey} className="space-y-6 outline-none">
-      <div className={cn("space-y-3", split && "hidden @5xl:block")}>
+      <div className={cn("space-y-4", split && "hidden @5xl:block")}>
         <div className="flex flex-wrap items-center gap-3">
-          <SiteSwitch site={site} sites={sites} onSelect={onSelectSite} />
-          <div className="relative min-w-[12rem] flex-1 @4xl:max-w-md">
+          <SiteMenu site={site} sites={sites} onSelect={onSelectSite} onDisconnect={onDisconnect} />
+          <div className="relative min-w-[9rem] flex-1 @4xl:max-w-md">
             <input
               ref={searchRef}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Find by key, words or epic"
               aria-label="Find a ticket"
-              className="h-9 w-full rounded-full border border-border bg-background pl-4 pr-10 text-sm outline-none transition-shadow duration-[120ms] placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-9 w-full rounded-full border border-border text-ellipsis bg-background pl-4 pr-12 text-sm outline-none transition-shadow duration-[120ms] placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
             />
             <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2">{query ? null : <Kbd>/</Kbd>}</span>
           </div>
           <div className="ml-auto flex items-center gap-1">
             {/* Creating happens in Jira itself: open its boards in the browser. */}
-            <Button variant="outline" size="sm" className="rounded-full" onClick={() => nav.openUrl(`${site.url}/jira/boards`)}>
-              <Icon name="Plus" className="size-4" /> Create ticket
+            <Button variant="outline" size="sm" className="rounded-full" aria-label="Create ticket" onClick={() => nav.openUrl(`${site.url}/jira/boards`)}>
+              <Icon name="Plus" className="size-4" /> <span className="hidden @xl:inline">Create ticket</span>
             </Button>
             <span title={data ? `Updated ${ago(data.fetchedAt)}` : undefined}>
               <Button variant="ghost" size="icon" className="rounded-full" aria-label="Refresh" disabled={loading} onClick={refresh}>
                 <Icon name="RotateCcw" className={cn("size-4", loading && "animate-spin motion-reduce:animate-none")} />
               </Button>
             </span>
-            <Button variant="ghost" size="sm" className="rounded-full text-muted-foreground" onClick={onDisconnect}>
-              Disconnect
-            </Button>
           </div>
         </div>
 
@@ -612,12 +661,11 @@ function ListView({
             value={scope}
             onChange={setScope}
             options={[
-              { id: "open", label: "Open", icon: <Ring cat="indeterminate" />, count: total("open") },
-              { id: "done", label: "Done", icon: <Ring cat="done" />, count: total("done") },
+              { id: "open", label: "Open", icon: <Ring stage="doing" className="hidden @xl:block" />, count: total("open") },
+              { id: "done", label: "Done", icon: <Ring stage="done" className="hidden @xl:block" />, count: total("done") },
             ]}
           />
-          <ChipFilter name="status" options={statusOptions} selected={statuses} onChange={setStatuses} inline={3} />
-          <ChipFilter name="type" options={typeOptions} selected={types} onChange={setTypes} inline={0} menuLabel="Type" />
+          <FilterMenu label="Type" options={typeOptions} selected={types} onChange={setTypes} />
           {statuses.size > 0 || types.size > 0 ? (
             <button
               type="button"
@@ -639,10 +687,9 @@ function ListView({
                   setLanes(id.slice("hierarchy:".length) as HierarchyBy);
                 } else setGroupBy(id as GroupBy);
               }}
+              folded={collapsed.size > 0}
+              onFold={() => setCollapsed(collapsed.size > 0 ? new Set() : new Set(allIds(groups)))}
             />
-            <Button variant="ghost" size="sm" className="rounded-full text-muted-foreground" onClick={() => setCollapsed(collapsed.size > 0 ? new Set() : new Set(allIds(groups)))}>
-              {collapsed.size > 0 ? "Expand all" : "Collapse all"}
-            </Button>
             <span className="relative">
               <Button variant="ghost" size="icon" className="rounded-full text-muted-foreground" aria-label="Keyboard shortcuts" aria-expanded={sheet} onClick={() => setSheet(!sheet)}>
                 ?
@@ -651,6 +698,7 @@ function ListView({
             </span>
           </div>
         </div>
+        <StatusBar options={statusOptions} selected={statuses} onChange={setStatuses} />
       </div>
 
       {error ? <Problem>{error}</Problem> : null}
@@ -664,7 +712,17 @@ function ListView({
           {data === null ? (
             error ? null : <Tiles rows={4} />
           ) : items.length === 0 ? (
-            <Empty>{scope === "open" ? "Nothing assigned to you. 🎉" : "No done tickets yet."}</Empty>
+            <Empty>
+              {scope === "open" ? (
+                <>
+                  <Ring stage="done" className="mx-auto mb-3 size-9" />
+                  <span className="block text-base font-medium text-foreground">All clear</span>
+                  Nothing is assigned to you.
+                </>
+              ) : (
+                "No done tickets yet."
+              )}
+            </Empty>
           ) : (
             <>
               {!split && (index > 0 || data.nextPageToken) ? <p className="px-1 text-xs text-muted-foreground">Counts, filters and groups cover the tickets on this page.</p> : null}
@@ -703,7 +761,7 @@ function ListView({
                     </Warning>
                   ) : null}
                   {/* Keyed by the grouping, so regrouped content fades in. */}
-                  <div key={`${scope}:${groupBy}:${lanes}`} className={cn("space-y-6", ENTER)}>
+                  <div key={`${scope}:${groupBy}:${lanes}`} ref={glide} className={cn("space-y-6", ENTER)}>
                     {groups.map((g) => renderGroup(g))}
                   </div>
                 </>
@@ -716,6 +774,15 @@ function ListView({
                 onPrev={() => setTokens(tokens.slice(0, -1))}
                 onNext={() => setTokens([...tokens, data.nextPageToken])}
               />
+              {latest && (gone || away === latest.key) ? (
+                <div role="status" className={cn("sticky bottom-4 z-10 mx-auto flex w-fit max-w-full items-center gap-2 rounded-full border border-border/70 bg-card px-4 py-2 text-sm shadow-lg shadow-black/10 motion-safe:slide-in-from-bottom-2", ENTER)}>
+                  <Ring stage={stageOf(latest.status, latest.category)} />
+                  <span className="truncate">
+                    {latest.key} is now {latest.status}
+                    {gone ? " and left this list" : ""}.
+                  </span>
+                </div>
+              ) : null}
             </>
           )}
         </div>
