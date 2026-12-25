@@ -2,11 +2,15 @@
 
 - **Open** and **Done** tabs: everything assigned to you, 50 per page with
   Previous/Next and a total count.
-- **Filters** beside the tabs: status chips (To Do, In Progress, In Review…, the
-  busiest three inline, the rest in a menu) and a **Type** menu (Task, Bug,
-  Story…). Pick several; statuses and types combine.
-- An inbox-style list: one row per ticket with its key, title, epic, status,
-  priority and age in aligned columns, sections stacked in workflow order.
+- A calm list: each row has its full title, key, epic and age, and a priority
+  when it is unusual. Sections are stacked in workflow order.
+- **A ring on every ticket** shows how far along it is: empty, half, three
+  quarters for review and QA, a pause when it is blocked, a check when done.
+  Click it to move the ticket through your workflow; the row slides to its new
+  group.
+- **A status bar that filters**: every status, as wide as its share of your
+  tickets. Pick several, and combine them with the **Type** menu (Task, Bug,
+  Story…).
 - **Search** by key, words or epic. Typing a key that isn't in the list offers
   to open it anyway.
 - **Group by** (a menu)
@@ -16,24 +20,24 @@
     (subtask → task → epic → initiative and above).
   - **Board**: the Jira boards that list each ticket. A ticket no board lists
     directly inherits its nearest parent's board, marked "via …".
-  Every group collapses; Collapse all / Expand all.
+  Every group collapses; Collapse all / Expand all is in the same menu.
 - **Side by side**: on a wide pane a ticket opens beside the list, each with
   its own scroll, with Previous / Next through the list and Up to its parent.
   On a narrow pane it gets its own page, and Back returns to the same spot.
-- The ticket: its lineage as links, status, priority, people, dates, labels,
-  description, comments, and its children (an initiative's epics, an epic's
-  issues, a task's subtasks).
-- Click a status pill to move the ticket through your workflow.
+- The ticket: its lineage as links, a track from to do to done, people, dates,
+  priority, labels, description, comments, and its children (an initiative's
+  epics, an epic's issues, a task's subtasks) with how many are done. Long
+  text folds.
 - Click the assignee to assign, reassign or unassign the ticket.
 - **Keyboard** (when the panel has focus): J/K or arrows to move, Enter to
   open, [ and ] for previous/next, U for the parent, S to change status,
   / to search, Esc to close, ? for the list.
-- Calm colour that means something: issue types in Jira's colours, status as
-  a ring glyph, every priority coloured. Light and dark themes.
+- Calm colour that means something, and motion only when something changed.
+  Light and dark themes; follows your reduced-motion setting.
 - **Create ticket** opens your Jira boards in the browser; every ticket and
   board links to Jira.
-- **Any Jira Cloud site**: if your account grants several, the site name at
-  the top becomes a menu to switch between them.
+- **Any Jira Cloud site**: if your account grants several, switch between them
+  in the site menu at the top. Disconnect is there too.
 
 ## How it works
 

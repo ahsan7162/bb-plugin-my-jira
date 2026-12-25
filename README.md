@@ -35,21 +35,27 @@ in the browser; there is nothing to configure. See [Requirements](#requirements)
 ## What you get
 
 - **Your tickets in one tab.** A **My Tickets** page in the bb rail with **Open** and **Done**,
-  50 per page, one row per ticket: type, key, title, epic, status, priority and age.
-- **Filters beside the tabs.** Status chips (the busiest three inline, the rest in a menu) and a
-  **Type** menu. Pick several; statuses and types combine. Search by key, words or epic; type a
-  key that isn't in the list to open it anyway.
+  50 per page. Each row has its full title, key, epic and age, and a priority when it is unusual.
+- **See how far along everything is.** Each ticket starts with a ring: empty, half, three quarters
+  for review and QA, a pause when it is blocked, a check when it is done.
+- **A status bar that filters.** Every status, as wide as its share of your tickets. Click one or
+  more; combine with the **Type** menu. Search by key, words or epic; type a key that isn't in the
+  list to open it anyway.
 - **Group by** status, initiative then epic, epic, or board. Board grouping finds which of your
-  boards list each ticket; a ticket no board lists inherits its parent's board ("via …").
-- **Open a ticket beside the list.** Its lineage, facts, description, children and comments, with
-  Previous / Next through the list and Up to its parent. Narrow panes give it its own page.
-- **Change statuses in place.** Click a status to see the moves your workflow allows.
+  boards list each ticket; a ticket no board lists inherits its parent's board ("via …"). The same
+  menu collapses or expands every group.
+- **Open a ticket beside the list.** Its lineage, how far it got, people, description, comments,
+  and its children with how many are done. Previous / Next through the list and Up to its parent.
+  Narrow panes give it its own page.
+- **Change statuses in place.** Click a ring to see the moves your workflow allows. The ticket
+  slides to its new group.
 - **Assign or reassign.** In an open ticket, click the assignee to search the people Jira lets you
   assign it to, or unassign it.
 - **Create in Jira.** **Create ticket** opens your Jira boards in the browser.
 - **Move by keyboard.** J / K to move, Enter to open, [ and ] for previous / next, U for the
   parent, S to change status, / to search, ? for the list.
-- **Any Jira Cloud site.** If your account grants several, the site name becomes a menu to switch.
+- **Any Jira Cloud site.** If your account grants several, switch in the site menu at the top.
+  Disconnect is there too.
 
 ## Requirements
 
